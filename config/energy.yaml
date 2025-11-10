@@ -1,0 +1,188 @@
+# StackRox Risk Calculation Configuration - Energy & Utilities Industry Profile
+# Version: 1.0
+#
+# This profile is optimized for energy and utilities organizations that operate
+# critical infrastructure and must comply with NERC CIP and other regulations.
+# It emphasizes:
+# - Availability (system downtime affects power generation/distribution)
+# - Operational security (OT systems control physical infrastructure)
+# - Vulnerability management (critical infrastructure is a target)
+# - Configuration stability (changes can disrupt operations)
+#
+# Key Adjustments:
+# - Service Reachability: 3.0 (significantly increased) - Network exposure is dangerous for OT
+# - Service Configuration: 2.5 (increased) - Proper config prevents operational issues
+# - Image Vulnerabilities: 4.5 (increased) - Critical infrastructure is targeted
+# - Process Baselines: 4.5 (increased) - Unauthorized processes can disrupt operations
+# - Image Age: 1.3 (decreased) - Stability may be preferred over freshness
+
+version: "1.0"
+
+# Global settings
+global:
+  enabled: true
+  scoring_model: "multiplicative"
+  min_score: 1.0
+  max_score: null
+  score_precision: 2
+
+# Multiplier configuration - Energy/Utilities optimized
+multipliers:
+  # Policy Violations - Important for NERC CIP compliance
+  # Compliance matters but availability is critical
+  policy_violations:
+    enabled: true
+    weight: 4.0  # Standard - compliance matters but availability is critical
+    saturation: 50.0
+    severity_weights:
+      LOW: 1.0
+      MEDIUM: 4.0
+      HIGH: 9.0
+      CRITICAL: 16.0
+
+  # Suspicious Process Executions - INCREASED
+  # Unauthorized processes can disrupt operations or indicate attacks
+  # See: Ukraine 2015 power grid attack, Colonial Pipeline 2021
+  process_baselines:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - critical for operational security
+    saturation: 10.0
+    discount_factor: 0.9
+    initial_increment: 2.0
+
+  # Image Vulnerabilities - INCREASED
+  # Critical infrastructure is a prime target for nation-state attacks
+  image_vulnerabilities:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - critical infrastructure is targeted
+    saturation: 100.0
+    contribution_divisor: 10.0
+    min_cvss_threshold: 0.0
+
+  # Service Configuration - INCREASED
+  # Proper configuration prevents operational issues and security gaps
+  service_config:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - proper config prevents issues
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.0
+      capabilities_added:
+        enabled: true
+        weight: 1.0
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.0
+
+  # Service Reachability - SIGNIFICANTLY INCREASED
+  # OT systems were historically airgapped - network exposure is very dangerous
+  # Exposed OT systems can be attacked to disrupt power generation
+  service_reachability:
+    enabled: true
+    weight: 3.0  # Significantly increased from 2.0 - network exposure is dangerous
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.5  # Increased - node exposure is dangerous for OT
+      HOST: 2.5  # Increased - host exposure is dangerous for OT
+      EXTERNAL: 4.0  # Significantly increased - external exposure is critical
+      ROUTE: 4.0  # Significantly increased - external exposure is critical
+
+  # Components Useful for Attackers - Standard
+  risky_components:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor: 0
+    ceiling: 10
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    custom_components: []
+
+  # Number of Components in Image - Standard
+  component_count:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor: 10
+    ceiling: 20
+
+  # Image Freshness - DECREASED
+  # Stability may be preferred over freshness for operational systems
+  # But still important for security
+  image_age:
+    enabled: true
+    weight: 1.3  # Decreased from 1.5 - stability may be preferred
+    saturation: null
+    floor_days: 120  # Increased from 90 - allow older stable images
+    ceiling_days: 365  # Increased from 270 - slower penalty ramp
+
+# Image risk aggregation strategy
+image_aggregation:
+  strategy: "max"
+  weight_by_usage: false
+
+# Energy-specific overrides
+overrides:
+  # OT (Operational Technology) namespaces - strictest requirements
+  namespaces:
+    - namespace: "ot-systems"
+      multipliers:
+        service_reachability:
+          weight: 4.0  # Even higher for OT systems
+        process_baselines:
+          weight: 5.0  # Critical - any unauthorized process is serious
+        service_config:
+          weight: 3.0  # Maximum hardening for OT
+        image_vulnerabilities:
+          weight: 5.0  # Critical - OT systems control physical infrastructure
+    
+    - namespace: "scada"
+      multipliers:
+        service_reachability:
+          weight: 4.0  # SCADA systems should never be exposed
+        process_baselines:
+          weight: 5.0  # Critical monitoring
+        service_config:
+          weight: 3.0  # Maximum hardening
+        image_age:
+          weight: 1.0  # Lower - stability is critical for SCADA
+
+# Validation
+validation:
+  min_weight: 0.1
+  max_weight: 10.0
+  min_saturation: 0.1
+  min_threshold: 0
+
+# Compatibility
+compatibility:
+  default_version: "1.0"
+  auto_migrate: true
+  fallback_to_defaults: true
+

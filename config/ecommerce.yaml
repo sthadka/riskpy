@@ -1,0 +1,196 @@
+# StackRox Risk Calculation Configuration - E-Commerce & Retail Industry Profile
+# Version: 1.0
+#
+# This profile is optimized for e-commerce and retail organizations that process
+# payment transactions and must comply with PCI-DSS, GDPR, CCPA, and other
+# regulations. It emphasizes:
+# - Payment security (PCI-DSS compliance is mandatory)
+# - Customer data protection (PII breaches damage brand and incur fines)
+# - Availability (downtime during peak seasons is costly)
+# - Vulnerability management (e-commerce sites are frequent targets)
+#
+# Key Adjustments:
+# - Image Vulnerabilities: 4.5 (increased) - E-commerce sites are frequent targets
+# - Service Reachability: 2.5 (increased) - Public-facing services need protection
+# - Service Configuration: 2.5 (increased) - Proper config protects customer data
+# - Risky Components: 1.8 (increased) - Attack tools increase breach risk
+# - Image Age: 1.3 (decreased) - Stability during peak seasons may be preferred
+
+version: "1.0"
+
+# Global settings
+global:
+  enabled: true
+  scoring_model: "multiplicative"
+  min_score: 1.0
+  max_score: null
+  score_precision: 2
+
+# Multiplier configuration - E-Commerce/Retail optimized
+multipliers:
+  # Policy Violations - Important for PCI-DSS compliance
+  # PCI-DSS violations can result in loss of payment processing ability
+  policy_violations:
+    enabled: true
+    weight: 4.0  # Standard - compliance matters but vulnerabilities are higher priority
+    saturation: 50.0
+    severity_weights:
+      LOW: 1.0
+      MEDIUM: 4.0
+      HIGH: 9.0
+      CRITICAL: 16.0
+
+  # Suspicious Process Executions - Standard
+  # Important for detecting unauthorized access to customer data
+  process_baselines:
+    enabled: true
+    weight: 4.0  # Standard - important for detecting unauthorized access
+    saturation: 10.0
+    discount_factor: 0.9
+    initial_increment: 2.0
+
+  # Image Vulnerabilities - INCREASED
+  # E-commerce sites are constantly under attack
+  # A single vulnerability can lead to massive data breaches
+  # See: Target 2013, Home Depot 2014
+  image_vulnerabilities:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - e-commerce sites are frequent targets
+    saturation: 100.0
+    contribution_divisor: 10.0
+    min_cvss_threshold: 0.0
+
+  # Service Configuration - INCREASED
+  # Proper configuration protects customer data and payment information
+  service_config:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - protects customer data
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.3  # Increased - payment secrets are critical
+      capabilities_added:
+        enabled: true
+        weight: 1.0
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.0
+
+  # Service Reachability - INCREASED
+  # Public-facing services need protection from constant attacks
+  service_reachability:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - public-facing services are targets
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.0
+      HOST: 2.0
+      EXTERNAL: 3.5  # Increased - external exposure is dangerous
+      ROUTE: 3.5  # Increased - external exposure is dangerous
+
+  # Components Useful for Attackers - INCREASED
+  # Attack tools increase the risk of successful breaches
+  risky_components:
+    enabled: true
+    weight: 1.8  # Increased from 1.5 - attack tools increase breach risk
+    saturation: null
+    floor: 0
+    ceiling: 10
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    custom_components: []
+
+  # Number of Components in Image - Standard
+  component_count:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor: 10
+    ceiling: 20
+
+  # Image Freshness - DECREASED
+  # Stability during peak seasons (Black Friday, holidays) may be preferred
+  # But still important for security
+  image_age:
+    enabled: true
+    weight: 1.3  # Decreased from 1.5 - stability during peak seasons
+    saturation: null
+    floor_days: 120  # Increased from 90 - allow older stable images
+    ceiling_days: 365  # Increased from 270 - slower penalty ramp
+
+# Image risk aggregation strategy
+image_aggregation:
+  strategy: "max"
+  weight_by_usage: false
+
+# E-Commerce-specific overrides
+overrides:
+  # Payment processing namespaces - strictest requirements
+  namespaces:
+    - namespace: "payment"
+      multipliers:
+        image_vulnerabilities:
+          weight: 5.0  # Even higher for payment systems
+        service_config:
+          weight: 3.0  # PCI-DSS requirement
+        service_reachability:
+          weight: 3.0  # Network segmentation required
+        policy_violations:
+          weight: 4.5  # Zero tolerance for PCI-DSS violations
+    
+    - namespace: "customer-data"
+      multipliers:
+        service_config:
+          weight: 2.8  # Protect customer PII
+        service_reachability:
+          weight: 2.8  # Limit exposure
+        image_vulnerabilities:
+          weight: 4.5  # Critical for customer data protection
+    
+    - namespace: "checkout"
+      multipliers:
+        image_vulnerabilities:
+          weight: 5.0  # Critical - checkout is prime target
+        service_reachability:
+          weight: 3.0  # Must be protected
+        process_baselines:
+          weight: 4.5  # Unauthorized processes during checkout are critical
+
+# Validation
+validation:
+  min_weight: 0.1
+  max_weight: 10.0
+  min_saturation: 0.1
+  min_threshold: 0
+
+# Compatibility
+compatibility:
+  default_version: "1.0"
+  auto_migrate: true
+  fallback_to_defaults: true
+

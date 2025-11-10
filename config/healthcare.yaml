@@ -1,0 +1,176 @@
+# StackRox Risk Calculation Configuration - Healthcare Industry Profile
+# Version: 1.0
+#
+# This profile is optimized for healthcare organizations that must comply with
+# HIPAA, HITECH, and other healthcare regulations. It emphasizes:
+# - Policy compliance (HIPAA violations are costly)
+# - Data protection (PHI breaches have severe consequences)
+# - Configuration security (misconfigurations can expose PHI)
+# - Network security (exposed services increase breach risk)
+#
+# Key Adjustments:
+# - Policy Violations: 4.5 (increased from 4.0) - Compliance is critical
+# - Service Configuration: 2.5 (increased from 2.0) - Data protection priority
+# - Service Reachability: 2.5 (increased from 2.0) - Network exposure risk
+# - Image Age: 1.8 (increased from 1.5) - Older images may have unpatched vulnerabilities
+
+version: "1.0"
+
+# Global settings
+global:
+  enabled: true
+  scoring_model: "multiplicative"
+  min_score: 1.0
+  max_score: null
+  score_precision: 2
+
+# Multiplier configuration - Healthcare optimized
+multipliers:
+  # Policy Violations - CRITICAL for HIPAA compliance
+  # HIPAA violations can result in fines up to $1.5M per year
+  policy_violations:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - compliance is paramount
+    saturation: 50.0
+    severity_weights:
+      LOW: 1.0
+      MEDIUM: 4.0
+      HIGH: 9.0
+      CRITICAL: 16.0
+
+  # Suspicious Process Executions - Important for detecting unauthorized access
+  process_baselines:
+    enabled: true
+    weight: 4.0  # Standard - important for detecting PHI access
+    saturation: 10.0
+    discount_factor: 0.9
+    initial_increment: 2.0
+
+  # Image Vulnerabilities - Important but not highest priority
+  # Healthcare systems are targets, but compliance is more critical
+  image_vulnerabilities:
+    enabled: true
+    weight: 4.0  # Standard - important but compliance takes precedence
+    saturation: 100.0
+    contribution_divisor: 10.0
+    min_cvss_threshold: 0.0
+
+  # Service Configuration - INCREASED for data protection
+  # Misconfigured containers can expose PHI
+  service_config:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - data protection priority
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.2  # Slightly increased - PHI in secrets is critical
+      capabilities_added:
+        enabled: true
+        weight: 1.0
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.0
+
+  # Service Reachability - INCREASED for network security
+  # Exposed services increase risk of PHI exfiltration
+  service_reachability:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - network exposure is dangerous
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.0
+      HOST: 2.0
+      EXTERNAL: 3.5  # Increased - external exposure is very dangerous
+      ROUTE: 3.5  # Increased - external exposure is very dangerous
+
+  # Components Useful for Attackers - Standard
+  risky_components:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor: 0
+    ceiling: 10
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    custom_components: []
+
+  # Number of Components in Image - Standard
+  component_count:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor: 10
+    ceiling: 20
+
+  # Image Freshness - INCREASED
+  # Older images may have unpatched vulnerabilities that could expose PHI
+  image_age:
+    enabled: true
+    weight: 1.8  # Increased from 1.5 - freshness matters for security
+    saturation: null
+    floor_days: 60  # Reduced from 90 - penalize older images sooner
+    ceiling_days: 180  # Reduced from 270 - faster penalty ramp
+
+# Image risk aggregation strategy
+image_aggregation:
+  strategy: "max"
+  weight_by_usage: false
+
+# Healthcare-specific overrides
+overrides:
+  # Production healthcare environments - stricter requirements
+  namespaces:
+    - namespace: "patient-data"
+      multipliers:
+        service_config:
+          weight: 3.0  # Even higher for PHI namespaces
+        service_reachability:
+          weight: 3.0  # Stricter for PHI namespaces
+        policy_violations:
+          weight: 5.0  # Zero tolerance for policy violations in PHI namespaces
+    
+    - namespace: "medical-devices"
+      multipliers:
+        service_reachability:
+          weight: 3.0  # Medical devices should not be exposed
+        process_baselines:
+          weight: 4.5  # Unauthorized processes on medical devices are critical
+
+# Validation
+validation:
+  min_weight: 0.1
+  max_weight: 10.0
+  min_saturation: 0.1
+  min_threshold: 0
+
+# Compatibility
+compatibility:
+  default_version: "1.0"
+  auto_migrate: true
+  fallback_to_defaults: true
+

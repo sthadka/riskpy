@@ -1,0 +1,187 @@
+# StackRox Risk Calculation Configuration - Government & Defense Industry Profile
+# Version: 1.0
+#
+# This profile is optimized for government and defense organizations that handle
+# classified information and must comply with FedRAMP, FISMA, NIST, and other
+# government security frameworks. It emphasizes:
+# - Supply chain security (compromised components are a national security risk)
+# - Configuration hardening (misconfigurations create security gaps)
+# - Process monitoring (unauthorized processes indicate compromise)
+# - Image integrity (trusted sources only)
+#
+# Key Adjustments:
+# - Risky Components: 2.5 (significantly increased) - Attack tools are dangerous
+# - Component Count: 2.0 (increased) - More components = more attack surface
+# - Service Configuration: 3.0 (significantly increased) - Hardening is critical
+# - Process Baselines: 4.5 (increased) - Unauthorized processes are red flags
+# - Image Age: 2.0 (increased) - Older images may have backdoors
+
+version: "1.0"
+
+# Global settings
+global:
+  enabled: true
+  scoring_model: "multiplicative"
+  min_score: 1.0
+  max_score: null
+  score_precision: 2
+
+# Multiplier configuration - Government/Defense optimized
+multipliers:
+  # Policy Violations - Important for compliance
+  # FISMA, FedRAMP, and NIST frameworks require policy compliance
+  policy_violations:
+    enabled: true
+    weight: 4.0  # Standard - compliance matters but supply chain is higher priority
+    saturation: 50.0
+    severity_weights:
+      LOW: 1.0
+      MEDIUM: 4.0
+      HIGH: 9.0
+      CRITICAL: 16.0
+
+  # Suspicious Process Executions - INCREASED
+  # Unauthorized processes can indicate nation-state attacks
+  process_baselines:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - critical for detecting compromise
+    saturation: 10.0
+    discount_factor: 0.9
+    initial_increment: 2.0
+
+  # Image Vulnerabilities - Standard
+  # Important but supply chain security is higher priority
+  image_vulnerabilities:
+    enabled: true
+    weight: 4.0  # Standard - important but supply chain is higher priority
+    saturation: 100.0
+    contribution_divisor: 10.0
+    min_cvss_threshold: 0.0
+
+  # Service Configuration - SIGNIFICANTLY INCREASED
+  # Defense-in-depth requires strict configuration hardening
+  service_config:
+    enabled: true
+    weight: 3.0  # Significantly increased from 2.0 - hardening is critical
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.5  # Increased - classified information in secrets
+      capabilities_added:
+        enabled: true
+        weight: 1.5  # Increased - capabilities are dangerous
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.5  # Increased from 2.0 - privileged is very dangerous
+
+  # Service Reachability - Standard (may be lower for airgapped systems)
+  # Network exposure matters but supply chain is higher priority
+  service_reachability:
+    enabled: true
+    weight: 2.0  # Standard - may be lower for airgapped systems
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.0
+      HOST: 2.0
+      EXTERNAL: 3.0
+      ROUTE: 3.0
+
+  # Components Useful for Attackers - SIGNIFICANTLY INCREASED
+  # Attack tools are unacceptable in government systems
+  # Supply chain attacks (like SolarWinds) are a major concern
+  risky_components:
+    enabled: true
+    weight: 2.5  # Significantly increased from 1.5 - attack tools are dangerous
+    saturation: null
+    floor: 0
+    ceiling: 10
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    custom_components: []
+
+  # Number of Components in Image - INCREASED
+  # More components = larger attack surface = more supply chain risk
+  component_count:
+    enabled: true
+    weight: 2.0  # Increased from 1.5 - attack surface matters
+    saturation: null
+    floor: 10
+    ceiling: 20
+
+  # Image Freshness - INCREASED
+  # Older images may have backdoors or compromised components
+  image_age:
+    enabled: true
+    weight: 2.0  # Increased from 1.5 - freshness matters for security
+    saturation: null
+    floor_days: 60  # Reduced from 90 - penalize older images sooner
+    ceiling_days: 180  # Reduced from 270 - faster penalty ramp
+
+# Image risk aggregation strategy
+image_aggregation:
+  strategy: "max"
+  weight_by_usage: false
+
+# Government-specific overrides
+overrides:
+  # Classified information namespaces - strictest requirements
+  namespaces:
+    - namespace: "classified"
+      multipliers:
+        risky_components:
+          weight: 3.0  # Zero tolerance for attack tools
+        component_count:
+          weight: 2.5  # Minimize attack surface
+        service_config:
+          weight: 3.5  # Maximum hardening
+        process_baselines:
+          weight: 5.0  # Critical monitoring
+    
+    - namespace: "airgapped"
+      multipliers:
+        service_reachability:
+          weight: 1.5  # Lower - systems are airgapped
+          # But if exposure is detected, it's very serious
+        risky_components:
+          weight: 3.0  # Zero tolerance
+        process_baselines:
+          weight: 5.0  # Critical - any unauthorized process is serious
+
+# Validation
+validation:
+  min_weight: 0.1
+  max_weight: 10.0
+  min_saturation: 0.1
+  min_threshold: 0
+
+# Compatibility
+compatibility:
+  default_version: "1.0"
+  auto_migrate: true
+  fallback_to_defaults: true
+

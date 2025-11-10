@@ -1,0 +1,271 @@
+# StackRox Risk Calculation Configuration
+# Version: 1.0
+# This is an example configuration file demonstrating all available options
+
+version: "1.0"
+
+# Global settings
+global:
+  # Enable or disable risk calculation entirely
+  enabled: true
+  
+  # Default scoring model (multiplicative or hybrid)
+  scoring_model: "multiplicative"  # Options: "multiplicative", "hybrid", "additive"
+  
+  # Minimum risk score (baseline)
+  min_score: 1.0
+  
+  # Maximum risk score (cap) - null means no cap
+  max_score: null
+  
+  # Score rounding precision
+  score_precision: 2
+
+# Multiplier configuration
+multipliers:
+  # Policy Violations multiplier
+  policy_violations:
+    enabled: true
+    weight: 4.0  # Maximum multiplier value
+    saturation: 50.0  # Saturation point for normalization
+    severity_weights:
+      LOW: 1.0  # severity² = 1² = 1
+      MEDIUM: 4.0  # severity² = 2² = 4
+      HIGH: 9.0  # severity² = 3² = 9
+      CRITICAL: 16.0  # severity² = 4² = 16
+    custom_severity_weights: {}  # Override specific severity mappings
+
+  # Suspicious Process Executions multiplier
+  process_baselines:
+    enabled: true
+    weight: 4.0
+    saturation: 10.0
+    discount_factor: 0.9  # Increment reduction factor
+    initial_increment: 2.0  # Initial increment (saturation / 5)
+
+  # Image Vulnerabilities multiplier
+  image_vulnerabilities:
+    enabled: true
+    weight: 4.0
+    saturation: 100.0
+    # CVSS version-specific scoring
+    cvss_scoring:
+      v2:
+        LOW: 2.0
+        MODERATE: 5.5
+        IMPORTANT: 8.5
+      v3:
+        LOW: 2.0
+        MODERATE: 5.5
+        IMPORTANT: 8.0
+        CRITICAL: 9.5
+    # Vulnerability contribution formula: (severity_score²) / divisor
+    contribution_divisor: 10.0
+    # Consider only vulnerabilities with CVSS >= threshold
+    min_cvss_threshold: 0.0
+    # Enhance with exploitability data (future feature)
+    exploitability_enhancement:
+      enabled: false
+      public_exploit_multiplier: 1.5
+      active_exploitation_multiplier: 2.0
+      poc_available_multiplier: 1.2
+
+  # Service Configuration multiplier
+  service_config:
+    enabled: true
+    weight: 2.0
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.0
+      capabilities_added:
+        enabled: true
+        weight: 1.0
+        # List of risky capabilities
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.0  # Multiplies entire service_config score
+
+  # Service Reachability multiplier
+  service_reachability:
+    enabled: true
+    weight: 2.0
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.0
+      HOST: 2.0
+      EXTERNAL: 3.0
+      ROUTE: 3.0
+
+  # Components Useful for Attackers multiplier
+  risky_components:
+    enabled: true
+    weight: 1.5
+    saturation: null  # Not used (direct calculation)
+    floor: 0  # Minimum count to start scoring
+    ceiling: 10  # Maximum count for full weight
+    # List of risky components
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    # Custom risky components (additions to default list)
+    custom_components: []
+
+  # Number of Components in Image multiplier
+  component_count:
+    enabled: true
+    weight: 1.5
+    saturation: null  # Not used (direct calculation)
+    floor: 10  # Minimum count to start scoring
+    ceiling: 20  # Maximum count for full weight
+
+  # Image Freshness multiplier
+  image_age:
+    enabled: true
+    weight: 1.5
+    saturation: null  # Not used (direct calculation)
+    # Days before penalizing
+    floor_days: 90
+    # Days for maximum penalty
+    ceiling_days: 270
+
+# Image risk aggregation strategy
+image_aggregation:
+  # Strategy: "max", "average", "weighted_average", "sum"
+  strategy: "max"
+  # For weighted_average, weight by image usage count
+  weight_by_usage: false
+
+# Optional: Advanced multipliers (future enhancements)
+# These are disabled by default but can be enabled when implemented
+advanced_multipliers:
+  # RBAC and Access Control
+  rbac:
+    enabled: false
+    weight: 2.0
+    saturation: 10.0
+    factors:
+      cluster_admin_usage:
+        enabled: true
+        weight: 3.0
+      excessive_permissions:
+        enabled: true
+        weight: 2.0
+      unused_service_accounts:
+        enabled: true
+        weight: 1.0
+
+  # Network Policies
+  network_policies:
+    enabled: false
+    weight: 1.8
+    saturation: 5.0
+    factors:
+      no_network_policies:
+        enabled: true
+        weight: 2.0
+      partial_coverage:
+        enabled: true
+        weight: 1.5
+      default_deny:
+        enabled: true
+        weight: 0.8  # Reduces risk (good practice)
+
+  # Threat Intelligence
+  threat_intelligence:
+    enabled: false
+    weight: 3.5
+    saturation: 20.0
+    # Threat intelligence feed configuration
+    feeds:
+      - name: "stackrox"
+        enabled: true
+        weight: 1.0
+      - name: "custom"
+        enabled: false
+        weight: 1.0
+        url: ""
+        api_key: ""  # Encrypted in storage
+
+  # Business Criticality
+  business_criticality:
+    enabled: false
+    weight: 1.5
+    # This adjusts final score rather than multiplies
+    adjustment_mode: "multiplier"  # Options: "multiplier", "additive", "final_adjustment"
+    levels:
+      development: 0.8
+      test: 0.8
+      staging: 0.9
+      internal: 1.0
+      customer_facing: 1.3
+      critical_revenue: 1.5
+
+# Validation and constraints
+validation:
+  # Ensure weights are within valid range
+  min_weight: 0.1
+  max_weight: 10.0
+  # Ensure saturation points are positive
+  min_saturation: 0.1
+  # Ensure thresholds are non-negative
+  min_threshold: 0
+
+# Per-cluster or per-namespace overrides
+# Example: Lower vulnerability weight for development cluster
+overrides:
+  # Cluster-specific overrides
+  clusters:
+    - cluster_id: "dev-cluster-123"
+      multipliers:
+        image_vulnerabilities:
+          weight: 2.0  # Lower weight for dev cluster
+        image_age:
+          enabled: false  # Don't penalize old images in dev
+  
+  # Namespace-specific overrides
+  namespaces:
+    - namespace: "kube-system"
+      multipliers:
+        service_config:
+          enabled: false  # Disable for system namespaces
+        image_age:
+          enabled: false
+    - namespace: "monitoring"
+      multipliers:
+        service_reachability:
+          weight: 1.5  # Lower weight for monitoring services
+
+# Migration and compatibility
+compatibility:
+  # Default configuration version (for migrations)
+  default_version: "1.0"
+  # Enable automatic migration from old configs
+  auto_migrate: true
+  # Preserve old behavior if config parsing fails
+  fallback_to_defaults: true
+

@@ -1,0 +1,187 @@
+# StackRox Risk Calculation Configuration - Finance & Banking Industry Profile
+# Version: 1.0
+#
+# This profile is optimized for financial institutions that must comply with
+# PCI-DSS, SOX, GLBA, and other financial regulations. It emphasizes:
+# - Vulnerability management (financial systems are prime targets)
+# - Compliance (PCI-DSS and SOX violations are costly)
+# - Supply chain security (third-party components must be trusted)
+# - Configuration hardening (strict security requirements)
+#
+# Key Adjustments:
+# - Image Vulnerabilities: 5.0 (significantly increased) - Financial systems are high-value targets
+# - Policy Violations: 4.5 (increased) - Compliance violations are costly
+# - Service Configuration: 3.0 (significantly increased) - Hardening is critical
+# - Risky Components: 2.0 (increased) - Attack tools increase breach risk
+# - Component Count: 2.0 (increased) - Larger attack surface
+
+version: "1.0"
+
+# Global settings
+global:
+  enabled: true
+  scoring_model: "multiplicative"
+  min_score: 1.0
+  max_score: null
+  score_precision: 2
+
+# Multiplier configuration - Finance optimized
+multipliers:
+  # Policy Violations - CRITICAL for PCI-DSS and SOX compliance
+  # Compliance violations can result in massive fines and loss of payment processing
+  policy_violations:
+    enabled: true
+    weight: 4.5  # Increased from 4.0 - compliance is critical
+    saturation: 50.0
+    severity_weights:
+      LOW: 1.0
+      MEDIUM: 4.0
+      HIGH: 9.0
+      CRITICAL: 16.0
+
+  # Suspicious Process Executions - Important for fraud detection
+  process_baselines:
+    enabled: true
+    weight: 4.0  # Standard - important for detecting unauthorized access
+    saturation: 10.0
+    discount_factor: 0.9
+    initial_increment: 2.0
+
+  # Image Vulnerabilities - SIGNIFICANTLY INCREASED
+  # Financial systems are prime targets for cybercriminals
+  # A single vulnerability can lead to massive financial losses
+  image_vulnerabilities:
+    enabled: true
+    weight: 5.0  # Significantly increased from 4.0 - highest priority
+    saturation: 100.0
+    contribution_divisor: 10.0
+    min_cvss_threshold: 0.0
+    # Consider only high-severity vulnerabilities
+    # Uncomment to filter:
+    # min_cvss_threshold: 5.0  # Only moderate and above
+
+  # Service Configuration - SIGNIFICANTLY INCREASED
+  # PCI-DSS requires strict configuration hardening
+  service_config:
+    enabled: true
+    weight: 3.0  # Significantly increased from 2.0 - hardening is critical
+    saturation: 8.0
+    factors:
+      read_write_volumes:
+        enabled: true
+        weight: 1.0
+      secrets:
+        enabled: true
+        weight: 1.5  # Increased - financial secrets are critical
+      capabilities_added:
+        enabled: true
+        weight: 1.2  # Increased - capabilities are dangerous
+        risky_capabilities:
+          - "ALL"
+          - "SYS_ADMIN"
+          - "NET_ADMIN"
+          - "SYS_MODULE"
+      no_capabilities_dropped:
+        enabled: true
+        weight: 1.0
+      privileged_container:
+        enabled: true
+        multiplier: 2.5  # Increased from 2.0 - privileged is very dangerous
+
+  # Service Reachability - INCREASED
+  # External exposure is dangerous for financial systems
+  service_reachability:
+    enabled: true
+    weight: 2.5  # Increased from 2.0 - network exposure is dangerous
+    saturation: 10.0
+    exposure_weights:
+      INTERNAL: 1.0
+      NODE: 2.0
+      HOST: 2.0
+      EXTERNAL: 4.0  # Significantly increased - external exposure is very dangerous
+      ROUTE: 4.0  # Significantly increased - external exposure is very dangerous
+
+  # Components Useful for Attackers - INCREASED
+  # Attack tools increase the risk of successful breaches
+  risky_components:
+    enabled: true
+    weight: 2.0  # Increased from 1.5 - attack tools are dangerous
+    saturation: null
+    floor: 0
+    ceiling: 10
+    component_list:
+      - "apk"
+      - "apt"
+      - "bash"
+      - "curl"
+      - "dnf"
+      - "netcat"
+      - "nmap"
+      - "rpm"
+      - "sh"
+      - "tcsh"
+      - "telnet"
+      - "wget"
+      - "yum"
+    custom_components: []
+
+  # Number of Components in Image - INCREASED
+  # More components = larger attack surface = more vulnerabilities
+  component_count:
+    enabled: true
+    weight: 2.0  # Increased from 1.5 - attack surface matters
+    saturation: null
+    floor: 10
+    ceiling: 20
+
+  # Image Freshness - Standard
+  # Important but vulnerability management is higher priority
+  image_age:
+    enabled: true
+    weight: 1.5  # Standard
+    saturation: null
+    floor_days: 90
+    ceiling_days: 270
+
+# Image risk aggregation strategy
+image_aggregation:
+  strategy: "max"
+  weight_by_usage: false
+
+# Finance-specific overrides
+overrides:
+  # Payment processing namespaces - strictest requirements
+  namespaces:
+    - namespace: "payment-processing"
+      multipliers:
+        image_vulnerabilities:
+          weight: 5.5  # Even higher for payment systems
+        service_config:
+          weight: 3.5  # Stricter hardening
+        service_reachability:
+          weight: 3.0  # No external exposure allowed
+        policy_violations:
+          weight: 5.0  # Zero tolerance
+    
+    - namespace: "cardholder-data"
+      multipliers:
+        service_config:
+          weight: 3.5  # PCI-DSS requirement
+        service_reachability:
+          weight: 3.0  # Network segmentation required
+        image_vulnerabilities:
+          weight: 5.5  # Critical for cardholder data
+
+# Validation
+validation:
+  min_weight: 0.1
+  max_weight: 10.0
+  min_saturation: 0.1
+  min_threshold: 0
+
+# Compatibility
+compatibility:
+  default_version: "1.0"
+  auto_migrate: true
+  fallback_to_defaults: true
+
